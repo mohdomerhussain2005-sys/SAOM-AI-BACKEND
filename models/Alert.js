@@ -10,6 +10,7 @@
  * - Severity
  * - Risk score
  * - Source IP
+ * - Geo location
  * - Detection timestamp
  *****************************************************************/
 
@@ -70,6 +71,29 @@ const AlertSchema = new mongoose.Schema(
         source_ip: {
             type: String,
             required: true
+        },
+
+        /**
+         * Geo Location
+         */
+        country: {
+            type: String,
+            default: "Unknown"
+        },
+
+        city: {
+            type: String,
+            default: "Unknown"
+        },
+
+        lat: {
+            type: Number,
+            default: 0
+        },
+
+        lng: {
+            type: Number,
+            default: 0
         },
 
         /**
