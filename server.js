@@ -147,35 +147,21 @@ app.get("/", (req, res) => {
 
 /*****************************************************************
  * API ROUTES
- *
- * These route files will be created later.
- *
- * For now they can stay commented.
  *****************************************************************/
 
-// Authentication
-// app.use("/api/auth", require("./routes/auth"));
+app.use("/api/auth", require("./routes/auth"));
 
-// Alerts
-// app.use("/api/alerts", require("./routes/alerts"));
+app.use("/api/alerts", require("./routes/alerts"));
 
-// Dashboard Stats
-// app.use("/api/stats", require("./routes/stats"));
+app.use("/api/stats", require("./routes/stats"));
 
-// Timeline
-// app.use("/api/timeline", require("./routes/timeline"));
+app.use("/api/timeline", require("./routes/timeline"));
 
-// Geo Threats
-// app.use("/api/geo-threats", require("./routes/geo"));
+app.use("/api/geo-threats", require("./routes/geo"));
 
-// MITRE Coverage
-// app.use("/api/mitre-coverage", require("./routes/mitre"));
+app.use("/api/report", require("./routes/report"));
 
-// Reports
-// app.use("/api/report", require("./routes/report"));
-
-// Attack Graph
-// app.use("/api/graph", require("./routes/graph"));
+app.use("/api/graph", require("./routes/graph"));
 
 
 /*****************************************************************
