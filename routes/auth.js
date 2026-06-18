@@ -5,6 +5,8 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
 const router = express.Router();
+const Otp = require("../models/Otp");
+const sendOTPEmail = require("../services/emailService");
 
 /**
  * REGISTER USER
@@ -53,9 +55,98 @@ router.post("/register", async (req, res) => {
     }
 });
 
-/**
- * LOGIN USER
- */
+router.post("/send-otp", async (req, res) => {
+    try {
+
+        const { email } = req.body;
+
+        if (!email) {
+            return res.status(400).json({
+                success: false,
+                message: "Email is required"
+            });
+        }
+
+        const otp = Math.floor(
+            100000 + Math.random() * 900000
+        ).toString();
+
+        await Otp.deleteMany({ email });
+
+        await Otp.create({
+            email,
+            otp,
+            expires_at: new Date(
+                Date.now() + 10 * 60 * 1000
+            )
+        });
+
+        await sendOTPEmail(email, otp);
+
+        return res.status(200).json({
+            success: true,
+            message: "OTP sent successfully"
+        });
+
+    } catch (error) {
+
+        console.error(error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to send OTP"
+        });
+    }
+});
+router.post("/verify-otp", async (req, res) => {
+    try {
+
+        const { email, otp } = req.body;
+
+        const otpRecord = await Otp.findOne({ email });
+
+        if (!otpRecord) {
+            return res.status(404).json({
+                success: false,
+                message: "OTP not found"
+            });
+        }
+
+        if (otpRecord.otp !== otp) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid OTP"
+            });
+        }
+
+        if (new Date() > otpRecord.expires_at) {
+            return res.status(400).json({
+                success: false,
+                message: "OTP expired"
+            });
+        }
+
+        await User.updateOne(
+    { email },
+    { verified: true }
+);
+        await Otp.deleteOne({ _id: otpRecord._id });
+
+        return res.status(200).json({
+            success: true,
+            message: "OTP verified successfully"
+        });
+
+    } catch (error) {
+
+        console.error(error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Verification failed"
+        });
+    }
+});
 router.post("/login", async (req, res) => {
     try {
 
@@ -64,9 +155,9 @@ router.post("/login", async (req, res) => {
         const user = await User.findOne({ email });
 
         if (!user) {
-            return res.status(401).json({
+            return res.status(400).json({
                 success: false,
-                message: "Invalid credentials"
+                message: "User not found"
             });
         }
 
@@ -76,17 +167,24 @@ router.post("/login", async (req, res) => {
         );
 
         if (!isMatch) {
-            return res.status(401).json({
+            return res.status(400).json({
                 success: false,
-                message: "Invalid credentials"
+                message: "Invalid password"
+            });
+        }
+
+        if (!user.verified) {
+            return res.status(403).json({
+                success: false,
+                message: "Please verify your email first"
             });
         }
 
         const token = jwt.sign(
             {
-                id: user._id,
+                userId: user._id,
                 email: user.email,
-                role: user.clearance_level
+                clearance: user.clearance_level
             },
             process.env.JWT_SECRET,
             {
@@ -94,14 +192,15 @@ router.post("/login", async (req, res) => {
             }
         );
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
+            message: "Login successful",
             token,
             user: {
                 id: user._id,
-                name: user.full_name,
+                full_name: user.full_name,
                 email: user.email,
-                role: user.clearance_level
+                clearance_level: user.clearance_level
             }
         });
 
@@ -109,11 +208,10 @@ router.post("/login", async (req, res) => {
 
         console.error(error);
 
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: "Login failed"
         });
     }
 });
-
 module.exports = router;
