@@ -168,6 +168,8 @@ app.use("/api/graph", require("./routes/graph"));
 
 app.use("/api/threats", threatRoutes);
 
+app.use("/api/scanner", require("./routes/scanner"));
+
 /*****************************************************************
  * SOCKET.IO EVENTS
  *
@@ -229,4 +231,3 @@ server.listen(PORT, () => {
  *****************************************************************/
 
 module.exports = { app, io };
-
