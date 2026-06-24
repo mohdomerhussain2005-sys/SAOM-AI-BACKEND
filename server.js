@@ -39,6 +39,9 @@ const { Server } = require("socket.io");
 // MongoDB connection function
 const connectDB = require("./config/db");
 
+// Threat Engine Routes
+const threatRoutes = require("./routes/threats");
+
 
 /*****************************************************************
  * CREATE EXPRESS APPLICATION
@@ -163,6 +166,7 @@ app.use("/api/report", require("./routes/report"));
 
 app.use("/api/graph", require("./routes/graph"));
 
+app.use("/api/threats", threatRoutes);
 
 /*****************************************************************
  * SOCKET.IO EVENTS
@@ -225,3 +229,4 @@ server.listen(PORT, () => {
  *****************************************************************/
 
 module.exports = { app, io };
+

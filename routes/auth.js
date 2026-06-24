@@ -7,6 +7,10 @@ const User = require("../models/User");
 const router = express.Router();
 const Otp = require("../models/Otp");
 const sendOTPEmail = require("../services/emailService");
+const { OAuth2Client } = require("google-auth-library");
+const client = new OAuth2Client(
+    process.env.GOOGLE_CLIENT_ID
+);
 
 /**
  * REGISTER USER
@@ -19,6 +23,42 @@ router.post("/register", async (req, res) => {
             email,
             password
         } = req.body;
+        // Name Validation
+if (!/^[A-Za-z ]{3,50}$/.test(full_name)) {
+    return res.status(400).json({
+        success: false,
+        message: "Invalid full name"
+    });
+}
+
+// Organization Validation
+if (!/^[A-Za-z0-9 .,&-]{2,100}$/.test(organization)) {
+    return res.status(400).json({
+        success: false,
+        message: "Invalid organization"
+    });
+}
+
+// Email Validation
+if (
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+) {
+    return res.status(400).json({
+        success: false,
+        message: "Invalid email format"
+    });
+}
+
+// Password Validation
+if (
+    !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(password)
+) {
+    return res.status(400).json({
+        success: false,
+        message:
+            "Password must contain uppercase, lowercase, number and be at least 8 characters"
+    });
+}
 
         const existingUser = await User.findOne({ email });
 
@@ -211,6 +251,64 @@ router.post("/login", async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Login failed"
+        });
+    }
+});
+router.post("/google", async (req, res) => {
+    try {
+
+        const { token } = req.body;
+
+        const ticket = await client.verifyIdToken({
+            idToken: token,
+            audience: process.env.GOOGLE_CLIENT_ID
+        });
+
+        const payload = ticket.getPayload();
+
+        const {
+            email,
+            name
+        } = payload;
+
+        let user = await User.findOne({ email });
+
+        if (!user) {
+
+            user = await User.create({
+                full_name: name,
+                organization: "Google User",
+                email,
+                hashed_password: "GOOGLE_AUTH_USER",
+                verified: true
+            });
+        }
+
+        const jwtToken = jwt.sign(
+            {
+                id: user._id,
+                email: user.email,
+                clearance_level: user.clearance_level
+            },
+            process.env.JWT_SECRET,
+            {
+                expiresIn: "7d"
+            }
+        );
+
+        return res.status(200).json({
+            success: true,
+            token: jwtToken,
+            user
+        });
+
+    } catch (error) {
+
+        console.error(error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Google authentication failed"
         });
     }
 });
