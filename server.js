@@ -172,6 +172,8 @@ app.use("/api/scanner", require("./routes/scanner"));
 
 app.use("/api/assets", require("./routes/assets"));
 
+app.use("/api/audit", require("./routes/audit"));
+
 /*****************************************************************
  * SOCKET.IO EVENTS
  *
