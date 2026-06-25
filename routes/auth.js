@@ -11,11 +11,15 @@ const { OAuth2Client } = require("google-auth-library");
 const client = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID
 );
-
+const {
+    authLimiter,
+    otpLimiter,
+    forgotPasswordLimiter
+} = require("../middleware/rateLimiter");
 /**
  * REGISTER USER
  */
-router.post("/register", async (req, res) => {
+router.post("/register", authLimiter, async (req, res) => {
     try {
         const {
             full_name,
@@ -95,7 +99,7 @@ if (
     }
 });
 
-router.post("/send-otp", async (req, res) => {
+router.post("/send-otp", otpLimiter, async (req, res) => {
     try {
 
         const { email } = req.body;
@@ -187,7 +191,7 @@ router.post("/verify-otp", async (req, res) => {
         });
     }
 });
-router.post("/login", async (req, res) => {
+router.post("/login", authLimiter, async (req, res) => {
     try {
 
         const { email, password } = req.body;
@@ -366,7 +370,7 @@ router.post("/change-password", async (req, res) => {
         });
     }
 });
-router.post("/forgot-password", async (req, res) => {
+router.post("/forgot-password", forgotPasswordLimiter, async (req, res) => {
     try {
 
         const { email } = req.body;

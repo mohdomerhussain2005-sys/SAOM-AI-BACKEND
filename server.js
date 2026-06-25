@@ -170,6 +170,8 @@ app.use("/api/threats", threatRoutes);
 
 app.use("/api/scanner", require("./routes/scanner"));
 
+app.use("/api/assets", require("./routes/assets"));
+
 /*****************************************************************
  * SOCKET.IO EVENTS
  *

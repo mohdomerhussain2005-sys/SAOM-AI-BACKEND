@@ -3,7 +3,7 @@ const router = express.Router();
 
 const Alert = require("../models/Alert");
 const RiskScore = require("../models/RiskScore");
-
+const { explainThreat } = require("../services/aiExplanationEngine");
 const { scanEnvironment } = require("../services/environmentScanner");
 const { analyzeThreat } = require("../services/threatEngine");
 const { getRecommendation } = require("../services/recommendationEngine");
@@ -11,7 +11,7 @@ const { getRecommendation } = require("../services/recommendationEngine");
 router.post("/environment", async (req, res) => {
   try {
 
-    const results = scanEnvironment(true);
+    const results = await scanEnvironment(true);
 
     const generatedAlerts = [];
 
@@ -22,17 +22,37 @@ router.post("/environment", async (req, res) => {
       const recommendation = getRecommendation(
         finding.attack_type
       );
+      const aiAnalysis = await explainThreat({
+    attack_type: finding.attack_type,
+    severity: threat.severity,
+    risk_score: threat.risk_score,
 
-      const alert = new Alert({
-        title: `${finding.attack_type} Detected`,
-        description: recommendation,
-        attack_type: finding.attack_type,
-        severity: threat.severity,
-        risk_score: threat.risk_score,
-        source_ip: finding.source_ip,
-      });
+    hostname: finding.hostname,
+    department: finding.department,
+    owner: finding.owner,
 
-      await alert.save();
+    source_ip: finding.source_ip
+});
+const alert = new Alert({
+    title: `${finding.attack_type} Detected`,
+    description: recommendation,
+
+    attack_type: finding.attack_type,
+    severity: threat.severity,
+    risk_score: threat.risk_score,
+
+    asset_id: finding.asset_id,
+    hostname: finding.hostname,
+    department: finding.department,
+    owner: finding.owner,
+
+    source_ip: finding.source_ip,
+
+    ai_analysis: aiAnalysis
+});
+
+
+    await alert.save();
 
       generatedAlerts.push(alert);
 

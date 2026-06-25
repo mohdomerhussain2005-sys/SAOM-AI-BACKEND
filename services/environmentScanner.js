@@ -1,39 +1,64 @@
-const scanEnvironment = (simulateThreats = true) => {
+const Asset = require("../models/Asset");
+
+const scanEnvironment = async (simulateThreats = true) => {
+
+  const assets = await Asset.find();
 
   if (!simulateThreats) {
     return {
-      assets_scanned: 10,
+      assets_scanned: assets.length,
       threats_found: 0,
       status: "SECURE",
       findings: []
     };
   }
 
+  const attackTypes = [
+    "PORT_SCAN",
+    "BRUTE_FORCE",
+    "MALWARE",
+    "RANSOMWARE"
+  ];
+
+  const findings = [];
+
+  assets.forEach((asset, index) => {
+
+    // Simulate some assets being safe
+    if (index % 2 === 0) return;
+
+    findings.push({
+      asset_id: asset._id,
+
+      hostname: asset.hostname,
+
+      department: asset.department,
+
+      owner: asset.owner,
+
+      source_ip: asset.ip_address,
+
+      attack_type:
+        attackTypes[index % attackTypes.length],
+    });
+
+  });
+
   return {
-    assets_scanned: 10,
-    threats_found: 3,
-    status: "THREATS_FOUND",
 
-    findings: [
-      {
-        asset: "Machine-1",
-        attack_type: "PORT_SCAN",
-        source_ip: "192.168.1.101",
-      },
+    assets_scanned: assets.length,
 
-      {
-        asset: "Machine-2",
-        attack_type: "BRUTE_FORCE",
-        source_ip: "192.168.1.102",
-      },
+    threats_found: findings.length,
 
-      {
-        asset: "Machine-3",
-        attack_type: "MALWARE",
-        source_ip: "192.168.1.103",
-      },
-    ],
+    status:
+      findings.length > 0
+        ? "THREATS_FOUND"
+        : "SECURE",
+
+    findings,
+
   };
+
 };
 
 module.exports = { scanEnvironment };
