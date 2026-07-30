@@ -2,8 +2,8 @@ const express = require("express");
 const router = express.Router();
 const { getRecommendation } = require("../services/recommendationEngine");
 const Alert = require("../models/Alert");
-const RiskScore = require("../models/RiskScore");
 const { analyzeThreat } = require("../services/threatEngine");
+const { syncRiskScoreWithAlerts } = require("../services/riskScoreSync");
 
 router.post("/simulate", async (req, res) => {
   try {
@@ -22,29 +22,7 @@ const recommendation = getRecommendation(attack_type);
 
     await alert.save();
 
-    let risk = await RiskScore.findOne();
-
-    console.log("Risk found:", risk);
-
-    if (!risk) {
-      risk = await RiskScore.create({
-        score: threat.risk_score,
-        level: threat.severity,
-        active_alerts: 1,
-        logs_processed: 1,
-      });
-    } else {
-      risk.score = Math.round(
-        (risk.score + threat.risk_score) / 2
-      );
-
-      risk.active_alerts += 1;
-      risk.logs_processed += 1;
-      risk.level = threat.severity;
-      risk.updated_at = new Date();
-
-      await risk.save();
-    }
+    const risk = await syncRiskScoreWithAlerts();
 
     res.status(201).json({
   success: true,

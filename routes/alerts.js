@@ -3,7 +3,7 @@ const express = require("express");
 const router = express.Router();
 
 const Alert = require("../models/Alert");
-const RiskScore = require("../models/RiskScore");
+const { syncRiskScoreWithAlerts } = require("../services/riskScoreSync");
 
 /**
  * GET ALL ALERTS
@@ -61,17 +61,8 @@ router.put("/:id/resolve", async (req, res) => {
         alert.status = "Resolved";
         await alert.save();
 
-        // Update Risk Score
-        const risk = await RiskScore.findOne();
-
-        if (risk) {
-            risk.active_alerts = Math.max(
-                0,
-                risk.active_alerts - 1
-            );
-
-            await risk.save();
-        }
+        // Recalculate RiskScore from live Alerts to avoid counter drift.
+        const risk = await syncRiskScoreWithAlerts();
 
         res.status(200).json({
             success: true,

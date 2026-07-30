@@ -135,7 +135,7 @@ function buildComplianceChecks(metrics) {
       category: "Compliance",
       check_name: "Alert lifecycle closure",
       status: coverageStatus(metrics.alert_resolution_rate, 70, 40),
-      remarks: `${metrics.alert_resolution_rate}% of alerts are Resolved.`,
+      remarks: formatAlertLifecycleRemark(metrics),
     },
     {
       category: "Compliance",
@@ -284,6 +284,15 @@ function coverageStatus(rate, passAt, warnAt) {
   return "FAIL";
 }
 
+function formatAlertLifecycleRemark(metrics) {
+  return `${metrics.resolved_alerts} of ${
+    metrics.total_alerts
+  } alerts are resolved (${percentageWithOneDecimal(
+    metrics.resolved_alerts,
+    metrics.total_alerts
+  )}%).`;
+}
+
 function isWithinDays(value, maxAgeDays) {
   const date = new Date(value);
 
@@ -309,6 +318,14 @@ function percentage(part, total) {
   }
 
   return roundScore((part / total) * 100);
+}
+
+function percentageWithOneDecimal(part, total) {
+  if (total === 0) {
+    return "100.0";
+  }
+
+  return ((part / total) * 100).toFixed(1);
 }
 
 function roundScore(value) {
