@@ -39,6 +39,24 @@ router.post("/", async (req, res) => {
   } catch (error) {
     console.error(error);
 
+    // Duplicate hostname
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Asset with this hostname already exists",
+      });
+    }
+
+    // Validation errors
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid asset data",
+        errors: Object.values(error.errors).map((err) => err.message),
+      });
+    }
+
+    // Other server/database errors
     res.status(500).json({
       success: false,
       message: "Failed to create asset",
