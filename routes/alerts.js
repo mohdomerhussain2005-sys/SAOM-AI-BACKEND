@@ -82,5 +82,43 @@ router.put("/:id/resolve", async (req, res) => {
 
     }
 });
+/**
+ * UPDATE ALERT ASSET CONTEXT
+ * PUT /api/alerts/:id/asset
+ */
+router.put("/:id/asset", async (req, res) => {
+    try {
+        const { asset_id, hostname, department, owner } = req.body;
 
+        const alert = await Alert.findById(req.params.id);
+
+        if (!alert) {
+            return res.status(404).json({
+                success: false,
+                message: "Alert not found"
+            });
+        }
+
+        alert.asset_id = asset_id;
+        alert.hostname = hostname;
+        alert.department = department;
+        alert.owner = owner;
+
+        await alert.save();
+
+        res.status(200).json({
+            success: true,
+            message: "Alert asset context updated successfully",
+            alert
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            success: false,
+            message: "Failed to update alert asset context"
+        });
+    }
+});
 module.exports = router;

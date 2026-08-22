@@ -38,7 +38,7 @@ const { Server } = require("socket.io");
 
 // MongoDB connection function
 const connectDB = require("./config/db");
-
+const { connectRedis } = require("./config/redis");
 // Threat Engine Routes
 const threatRoutes = require("./routes/threats");
 
@@ -94,7 +94,7 @@ app.set("io", io);
  *****************************************************************/
 
 connectDB();
-
+connectRedis();
 
 /*****************************************************************
  * MIDDLEWARES
@@ -171,6 +171,8 @@ app.use("/api/threats", threatRoutes);
 app.use("/api/scanner", require("./routes/scanner"));
 
 app.use("/api/assets", require("./routes/assets"));
+
+app.use("/api/redis", require("./routes/redisTest"));
 
 app.use("/api/audit", require("./routes/audit"));
 
