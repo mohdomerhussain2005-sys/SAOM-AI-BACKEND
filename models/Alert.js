@@ -143,7 +143,29 @@ const AlertSchema = new mongoose.Schema(
         type: String,
       },
     },
+    /**
+     * Machine Learning Detection Analysis
+     */
+    ml_analysis: {
+      classification: {
+        type: String,
+      },
 
+      classification_confidence: {
+        type: Number,
+        default: 0,
+      },
+
+      anomaly: {
+        type: Boolean,
+        default: false,
+      },
+
+      anomaly_score: {
+        type: Number,
+        default: 0,
+      },
+    },
     /**
      * Alert Status
      */
