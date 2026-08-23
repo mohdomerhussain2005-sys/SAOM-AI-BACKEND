@@ -1,7 +1,7 @@
 const authMiddleware = require("../middleware/authMiddleware");
 const express = require("express");
 const router = express.Router();
-
+const { redisClient } = require("../config/redis");
 const Alert = require("../models/Alert");
 const { syncRiskScoreWithAlerts } = require("../services/riskScoreSync");
 
@@ -63,6 +63,11 @@ router.put("/:id/resolve", async (req, res) => {
 
         // Recalculate RiskScore from live Alerts to avoid counter drift.
         const risk = await syncRiskScoreWithAlerts();
+
+        // Invalidate dashboard stats cache
+await redisClient.del("saom:stats");
+
+console.log("🗑️ Stats cache invalidated");
 
         res.status(200).json({
             success: true,
