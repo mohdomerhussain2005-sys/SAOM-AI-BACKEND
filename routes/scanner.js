@@ -11,6 +11,7 @@ const { analyzeThreat } = require("../services/threatEngine");
 const { getRecommendation } = require("../services/recommendationEngine");
 const { syncRiskScoreWithAlerts } = require("../services/riskScoreSync");
 const { generateTelemetry } = require("../services/telemetryGenerator");
+const { lookupIP } = require("../services/geoIntelligence");
 
 const { extractFeatures } = require("../services/featureExtractor");
 const { detectWithML } = require("../services/mlDetectionService");
@@ -35,25 +36,46 @@ router.post("/environment", async (req, res) => {
     for (const finding of results.findings) {
 
       // ------------------------------------------------
-      // 2A. Generate telemetry
+      // 2A. Geo Intelligence
       // ------------------------------------------------
 
-      const telemetryEvents = generateTelemetry(finding);
+      const geoInfo = await lookupIP(
+        finding.source_ip
+      );
 
 
       // ------------------------------------------------
-      // 2B. Save telemetry to MongoDB
+      // 2B. Generate telemetry
+      // ------------------------------------------------
+
+      const telemetryEvents = generateTelemetry(
+        finding
+      );
+
+
+      // ------------------------------------------------
+      // 2C. Save telemetry to MongoDB
       // ------------------------------------------------
 
       for (const event of telemetryEvents) {
 
         const log = new Log({
           event_type: event.event_type,
-          source_ip: event.source_ip,
-          destination_ip: event.destination_ip,
-          port: event.port,
-          protocol: event.protocol,
-          raw_log: event.raw_log,
+
+          source_ip:
+            event.source_ip,
+
+          destination_ip:
+            event.destination_ip,
+
+          port:
+            event.port,
+
+          protocol:
+            event.protocol,
+
+          raw_log:
+            event.raw_log,
         });
 
         await log.save();
@@ -61,7 +83,7 @@ router.post("/environment", async (req, res) => {
 
 
       // ------------------------------------------------
-      // 2C. Extract behavioral features
+      // 2D. Extract behavioral features
       // ------------------------------------------------
 
       const features = await extractFeatures(
@@ -73,11 +95,13 @@ router.post("/environment", async (req, res) => {
 
 
       // ------------------------------------------------
-      // 2D. Run ML detection
+      // 2E. Run ML detection
       // ------------------------------------------------
 
       if (features) {
-        mlResult = await detectWithML(features);
+        mlResult = await detectWithML(
+          features
+        );
       }
 
 
@@ -94,86 +118,198 @@ router.post("/environment", async (req, res) => {
       // 4. Existing recommendation engine
       // ------------------------------------------------
 
-      const recommendation = getRecommendation(
-        finding.attack_type
-      );
+      const recommendation =
+        getRecommendation(
+          finding.attack_type
+        );
 
 
       // ------------------------------------------------
       // 5. Existing AI explanation
       // ------------------------------------------------
 
-      const aiAnalysis = await explainThreat({
+      const aiAnalysis =
+        await explainThreat({
 
-        attack_type: finding.attack_type,
+          attack_type:
+            finding.attack_type,
 
-        severity: threat.severity,
+          severity:
+            threat.severity,
 
-        risk_score: threat.risk_score,
+          risk_score:
+            threat.risk_score,
 
-        hostname: finding.hostname,
+          hostname:
+            finding.hostname,
 
-        department: finding.department,
+          department:
+            finding.department,
 
-        owner: finding.owner,
+          owner:
+            finding.owner,
 
-        source_ip: finding.source_ip
-      });
+          source_ip:
+            finding.source_ip,
+
+          destination_ip:
+            finding.destination_ip || null,
+
+          attack_stage:
+            finding.attack_stage ||
+            "UNKNOWN",
+
+          // Geo intelligence
+          country:
+            geoInfo.country || "Unknown",
+
+          city:
+            geoInfo.city || "Unknown",
+
+          latitude:
+            geoInfo.latitude ?? null,
+
+          longitude:
+            geoInfo.longitude ?? null,
+
+          asn:
+            geoInfo.asn || null,
+
+          organization:
+            geoInfo.organization || null,
+        });
 
 
       // ------------------------------------------------
-      // 6. Create alert
+      // 6. Create enriched alert
       // ------------------------------------------------
 
       const alert = new Alert({
 
-        title: `${finding.attack_type} Detected`,
+        title:
+          `${finding.attack_type} Detected`,
 
-        description: recommendation,
+        description:
+          recommendation,
 
-        attack_type: finding.attack_type,
+        attack_type:
+          finding.attack_type,
 
-        severity: threat.severity,
+        severity:
+          threat.severity,
 
-        risk_score: threat.risk_score,
-
-        asset_id: finding.asset_id,
-
-        hostname: finding.hostname,
-
-        department: finding.department,
-
-        owner: finding.owner,
-
-        source_ip: finding.source_ip,
+        risk_score:
+          threat.risk_score,
 
 
         // ------------------------------------------------
-        // ML detection results
+        // TARGET ASSET
         // ------------------------------------------------
 
-        ml_analysis: mlResult
-          ? {
-              classification:
-                mlResult.classification,
+        asset_id:
+          finding.asset_id,
 
-              classification_confidence:
-                mlResult.classification_confidence,
+        hostname:
+          finding.hostname,
 
-              anomaly:
-                mlResult.anomaly,
+        department:
+          finding.department,
 
-              anomaly_score:
-                mlResult.anomaly_score,
-            }
-          : null,
+        owner:
+          finding.owner,
 
 
         // ------------------------------------------------
-        // Existing AI analysis
+        // SOURCE
         // ------------------------------------------------
 
-        ai_analysis: aiAnalysis
+        source_ip:
+          finding.source_ip,
+
+        source_asset_id:
+          finding.source_asset_id || null,
+
+        source_hostname:
+          finding.source_hostname || null,
+
+
+        // ------------------------------------------------
+        // DESTINATION
+        // ------------------------------------------------
+
+        destination_ip:
+          finding.destination_ip || null,
+
+        destination_asset_id:
+          finding.destination_asset_id || null,
+
+        destination_hostname:
+          finding.destination_hostname || null,
+
+
+        // ------------------------------------------------
+        // ATTACK CHAIN
+        // ------------------------------------------------
+
+        attack_stage:
+          finding.attack_stage ||
+          "UNKNOWN",
+
+        event_id:
+          finding.event_id ||
+          null,
+
+
+        // ------------------------------------------------
+        // GEO INFORMATION
+        // ------------------------------------------------
+
+        country:
+          geoInfo.country ||
+          "Unknown",
+
+        city:
+          geoInfo.city ||
+          "Unknown",
+
+        lat:
+          geoInfo.latitude ?? 0,
+
+        lng:
+          geoInfo.longitude ?? 0,
+
+
+        // ------------------------------------------------
+        // ML DETECTION
+        // ------------------------------------------------
+
+        ml_analysis:
+          mlResult
+            ? {
+
+                classification:
+                  mlResult.classification,
+
+                classification_confidence:
+                  mlResult.classification_confidence,
+
+                anomaly:
+                  mlResult.anomaly,
+
+                anomaly_score:
+                  mlResult.anomaly_score,
+
+              }
+            : null,
+
+
+        // ------------------------------------------------
+        // AI ANALYSIS
+        // ------------------------------------------------
+
+        ai_analysis:
+          aiAnalysis,
+
       });
 
 
@@ -183,7 +319,9 @@ router.post("/environment", async (req, res) => {
 
       await alert.save();
 
-      generatedAlerts.push(alert);
+      generatedAlerts.push(
+        alert
+      );
     }
 
 
@@ -192,7 +330,9 @@ router.post("/environment", async (req, res) => {
     // --------------------------------------------------
 
     if (generatedAlerts.length > 0) {
+
       await syncRiskScoreWithAlerts();
+
     }
 
 
@@ -204,25 +344,37 @@ router.post("/environment", async (req, res) => {
 
       success: true,
 
-      scan: results,
+      scan:
+        results,
 
       alerts_created:
         generatedAlerts.length,
 
-      alerts: generatedAlerts,
+      alerts:
+        generatedAlerts,
+
     });
 
 
   } catch (error) {
 
-    console.error(error);
+    console.error(
+      "Environment scan error:",
+      error
+    );
 
     res.status(500).json({
 
       success: false,
 
-      message: "Environment scan failed",
+      message:
+        "Environment scan failed",
+
+      error:
+        error.message,
+
     });
+
   }
 });
 

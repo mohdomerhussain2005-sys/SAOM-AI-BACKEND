@@ -176,6 +176,11 @@ app.use("/api/redis", require("./routes/redisTest"));
 
 app.use("/api/audit", require("./routes/audit"));
 
+app.use(
+    "/api/investigation",
+    require("./routes/investigation")
+);
+
 /*****************************************************************
  * SOCKET.IO EVENTS
  *
