@@ -7,13 +7,15 @@
  * Responsibilities:
  * 1. Load environment variables
  * 2. Connect MongoDB Atlas
- * 3. Initialize Express
- * 4. Enable CORS
- * 5. Enable JSON body parsing
- * 6. Create HTTP Server
- * 7. Initialize Socket.io
- * 8. Register API routes
- * 9. Start server
+ * 3. Connect Redis
+ * 4. Initialize Express
+ * 5. Enable CORS
+ * 6. Enable JSON body parsing
+ * 7. Create HTTP Server
+ * 8. Initialize Socket.io
+ * 9. Register API routes
+ * 10. Register JARVIS / Chatbot
+ * 11. Start server
  *****************************************************************/
 
 
@@ -27,7 +29,7 @@ const express = require("express");
 // CORS middleware
 const cors = require("cors");
 
-// Load environment variables from .env
+// Load environment variables
 require("dotenv").config();
 
 // Native Node HTTP server
@@ -36,9 +38,12 @@ const http = require("http");
 // Socket.io
 const { Server } = require("socket.io");
 
-// MongoDB connection function
+// MongoDB connection
 const connectDB = require("./config/db");
+
+// Redis connection
 const { connectRedis } = require("./config/redis");
+
 // Threat Engine Routes
 const threatRoutes = require("./routes/threats");
 
@@ -62,39 +67,42 @@ const server = http.createServer(app);
 /*****************************************************************
  * INITIALIZE SOCKET.IO
  *
- * Frontend runs on localhost:3000
- * Allow connection from React application.
+ * Frontend:
+ * http://localhost:3000
  *****************************************************************/
 
 const io = new Server(server, {
+
     cors: {
+
         origin: "http://localhost:3000",
-        methods: ["GET", "POST", "PUT", "DELETE"]
+
+        methods: [
+            "GET",
+            "POST",
+            "PUT",
+            "DELETE"
+        ]
     }
+
 });
 
 
 /*****************************************************************
  * MAKE SOCKET AVAILABLE GLOBALLY
- *
- * Later files can access:
- *
- * req.app.get("io")
- *
- * and emit:
- *
- * io.emit("new_alert", alert)
  *****************************************************************/
 
 app.set("io", io);
 
 
 /*****************************************************************
- * CONNECT TO MONGODB
+ * CONNECT TO DATABASES
  *****************************************************************/
 
 connectDB();
+
 connectRedis();
+
 
 /*****************************************************************
  * MIDDLEWARES
@@ -103,48 +111,51 @@ connectRedis();
 
 /**
  * Enable CORS
- *
- * Allows React frontend
- * to communicate with backend.
  */
 app.use(
     cors({
+
         origin: "http://localhost:3000",
+
         credentials: true
+
     })
 );
 
 
 /**
- * Parse incoming JSON
- *
- * Example:
- * {
- *   "email":"test@test.com"
- * }
+ * Parse JSON request bodies
  */
-app.use(express.json());
+app.use(
+    express.json()
+);
 
 
 /**
  * Parse URL encoded data
- *
- * Useful for forms.
  */
-app.use(express.urlencoded({ extended: true }));
+app.use(
+    express.urlencoded({
+        extended: true
+    })
+);
 
 
 /*****************************************************************
  * HEALTH CHECK ROUTE
- *
- * Quick way to verify backend is running.
  *****************************************************************/
 
 app.get("/", (req, res) => {
+
     res.status(200).json({
+
         success: true,
-        message: "SAOM-AI Backend Running"
+
+        message:
+            "SAOM-AI Backend Running"
+
     });
+
 });
 
 
@@ -152,50 +163,145 @@ app.get("/", (req, res) => {
  * API ROUTES
  *****************************************************************/
 
-app.use("/api/auth", require("./routes/auth"));
 
-app.use("/api/alerts", require("./routes/alerts"));
+/* Authentication */
+app.use(
+    "/api/auth",
+    require("./routes/auth")
+);
 
-app.use("/api/stats", require("./routes/stats"));
 
-app.use("/api/timeline", require("./routes/timeline"));
+/* Alerts */
+app.use(
+    "/api/alerts",
+    require("./routes/alerts")
+);
 
-app.use("/api/geo-threats", require("./routes/geo"));
 
-app.use("/api/report", require("./routes/report"));
+/* Statistics */
+app.use(
+    "/api/stats",
+    require("./routes/stats")
+);
 
-app.use("/api/graph", require("./routes/graph"));
 
-app.use("/api/threats", threatRoutes);
+/* Timeline */
+app.use(
+    "/api/timeline",
+    require("./routes/timeline")
+);
 
-app.use("/api/scanner", require("./routes/scanner"));
 
-app.use("/api/assets", require("./routes/assets"));
+/* Geo Threat Intelligence */
+app.use(
+    "/api/geo-threats",
+    require("./routes/geo")
+);
 
-app.use("/api/redis", require("./routes/redisTest"));
 
-app.use("/api/audit", require("./routes/audit"));
+/* Reports */
+app.use(
+    "/api/report",
+    require("./routes/report")
+);
 
+
+/* Attack Graph */
+app.use(
+    "/api/graph",
+    require("./routes/graph")
+);
+
+
+/* Threat Engine */
+app.use(
+    "/api/threats",
+    threatRoutes
+);
+
+
+/* Scanner */
+app.use(
+    "/api/scanner",
+    require("./routes/scanner")
+);
+
+
+/* Assets */
+app.use(
+    "/api/assets",
+    require("./routes/assets")
+);
+
+
+/* Redis Test */
+app.use(
+    "/api/redis",
+    require("./routes/redisTest")
+);
+
+
+/* Audit */
+app.use(
+    "/api/audit",
+    require("./routes/audit")
+);
+
+
+/* Investigation */
 app.use(
     "/api/investigation",
     require("./routes/investigation")
 );
 
+
+/*****************************************************************
+ * JARVIS / AI CYBERSECURITY CONSULTANT
+ *
+ * Handles:
+ *
+ * POST /api/chatbot
+ *
+ * Examples:
+ *
+ * "What is the current risk?"
+ *
+ * "What happened on August 25, 2026?"
+ *
+ * "Which asset was attacked?"
+ *
+ * "Explain the attack chain."
+ *
+ * "What audits were created?"
+ *****************************************************************/
+
+app.use(
+    "/api/chatbot",
+    require("./routes/chatbot")
+);
+
+
 /*****************************************************************
  * SOCKET.IO EVENTS
- *
- * Triggered whenever frontend connects.
  *****************************************************************/
 
 io.on("connection", (socket) => {
 
-    console.log(`Client Connected: ${socket.id}`);
+    console.log(
+        `Client Connected: ${socket.id}`
+    );
+
 
     /**
      * Disconnect Event
      */
+
     socket.on("disconnect", () => {
-        console.log(`Client Disconnected: ${socket.id}`);
+
+        console.log(
+            `Client Disconnected: ${socket.id}`
+        );
+
     });
 
 });
@@ -203,42 +309,71 @@ io.on("connection", (socket) => {
 
 /*****************************************************************
  * GLOBAL ERROR HANDLER
- *
- * Prevents backend crash from unexpected errors.
  *****************************************************************/
 
-app.use((err, req, res, next) => {
+app.use(
+    (err, req, res, next) => {
 
-    console.error("Server Error:", err);
+        console.error(
+            "Server Error:",
+            err
+        );
 
-    res.status(500).json({
-        success: false,
-        message: "Internal Server Error"
-    });
 
-});
+        res.status(500).json({
+
+            success: false,
+
+            message:
+                "Internal Server Error"
+
+        });
+
+    }
+);
 
 
 /*****************************************************************
  * START SERVER
  *****************************************************************/
 
-const PORT = process.env.PORT || 5000;
+const PORT =
+    process.env.PORT || 5000;
 
-server.listen(PORT, () => {
 
-    console.log("====================================");
-    console.log(`SAOM-AI Backend Running`);
-    console.log(`Port: ${PORT}`);
-    console.log("====================================");
+server.listen(
+    PORT,
+    () => {
 
-});
+        console.log(
+            "===================================="
+        );
+
+        console.log(
+            "SAOM-AI Backend Running"
+        );
+
+        console.log(
+            `Port: ${PORT}`
+        );
+
+        console.log(
+            `Chatbot: http://localhost:${PORT}/api/chatbot`
+        );
+
+        console.log(
+            "===================================="
+        );
+
+    }
+);
 
 
 /*****************************************************************
  * EXPORTS
- *
- * Allows future files to access io if needed.
  *****************************************************************/
 
-module.exports = { app, io };
+module.exports = {
+    app,
+    io
+};

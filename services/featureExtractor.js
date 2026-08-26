@@ -22,10 +22,22 @@ async function extractFeatures(sourceIp, windowMinutes = 5) {
     (log) => log.event_type === "PORT_SCAN_ATTEMPT"
   ).length;
 
+  // Malware-specific behavioral activity
+  const suspiciousActivityCount = logs.filter(
+    (log) =>
+      [
+        "SUSPICIOUS_PROCESS",
+        "SUSPICIOUS_FILE",
+        "PROCESS_NETWORK_CONNECTION",
+      ].includes(log.event_type)
+  ).length;
+
   const uniquePorts = new Set(
     logs
       .map((log) => log.port)
-      .filter((port) => port !== null && port !== undefined)
+      .filter(
+        (port) => port !== null && port !== undefined
+      )
   ).size;
 
   const uniqueDestinations = new Set(
@@ -45,7 +57,10 @@ async function extractFeatures(sourceIp, windowMinutes = 5) {
     port_scan_count: portScanCount,
     unique_ports: uniquePorts,
     unique_destinations: uniqueDestinations,
-    events_per_minute: Number(eventsPerMinute.toFixed(2)),
+    events_per_minute: Number(
+      eventsPerMinute.toFixed(2)
+    ),
+    suspicious_activity_count: suspiciousActivityCount,
   };
 }
 

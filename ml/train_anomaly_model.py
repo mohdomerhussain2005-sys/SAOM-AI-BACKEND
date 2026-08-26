@@ -5,7 +5,10 @@ from sklearn.ensemble import IsolationForest
 import joblib
 
 
+# ------------------------------------------------------------
 # Load dataset
+# ------------------------------------------------------------
+
 data_path = os.path.join(
     os.path.dirname(__file__),
     "training_data.json"
@@ -15,6 +18,10 @@ with open(data_path, "r") as file:
     data = json.load(file)
 
 
+# ------------------------------------------------------------
+# Features used by the anomaly model
+# ------------------------------------------------------------
+
 FEATURES = [
     "event_count",
     "failed_login_count",
@@ -22,15 +29,20 @@ FEATURES = [
     "unique_ports",
     "unique_destinations",
     "events_per_minute",
+    "suspicious_activity_count",
 ]
 
 
-# For the first baseline, train the anomaly detector
-# only on NORMAL behavior.
+# ------------------------------------------------------------
+# Use only NORMAL behavior for baseline
+# ------------------------------------------------------------
+
 normal_data = [
-    sample for sample in data
+    sample
+    for sample in data
     if sample["label"] == "NORMAL"
 ]
+
 
 X_normal = [
     [sample[feature] for feature in FEATURES]
@@ -39,8 +51,14 @@ X_normal = [
 
 
 print("Training SAOM-AI anomaly detector...")
-print(f"Normal samples: {len(X_normal)}")
+print(
+    f"Normal samples: {len(X_normal)}"
+)
 
+
+# ------------------------------------------------------------
+# Create anomaly detector
+# ------------------------------------------------------------
 
 model = IsolationForest(
     n_estimators=200,
@@ -49,14 +67,23 @@ model = IsolationForest(
 )
 
 
-model.fit(X_normal)
+# ------------------------------------------------------------
+# Train
+# ------------------------------------------------------------
 
+model.fit(
+    X_normal
+)
+
+
+# ------------------------------------------------------------
+# Save model
+# ------------------------------------------------------------
 
 model_path = os.path.join(
     os.path.dirname(__file__),
     "saom_anomaly_detector.joblib"
 )
-
 
 joblib.dump(
     {
@@ -72,4 +99,7 @@ print("SAOM-AI ANOMALY MODEL")
 print("====================================")
 
 print("Training completed.")
-print(f"Model saved to: {model_path}")
+
+print(
+    f"Model saved to: {model_path}"
+)
