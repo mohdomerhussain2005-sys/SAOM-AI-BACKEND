@@ -16,8 +16,20 @@ const ACTIONS = Object.freeze({
   BLOCK_IP:
     "BLOCK_IP",
 
+  UNBLOCK_IP:
+    "UNBLOCK_IP",
+
+  BLOCK_PORT:
+    "BLOCK_PORT",
+
+  ALLOW_IP:
+    "ALLOW_IP",
+
   ISOLATE_ASSET:
     "ISOLATE_ASSET",
+
+  UNISOLATE_ASSET:
+    "UNISOLATE_ASSET",
 
   RUN_ENDPOINT_SCAN:
     "RUN_ENDPOINT_SCAN",

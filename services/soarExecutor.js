@@ -34,6 +34,18 @@ const mongoose =
 const SoarAction =
   require("../models/SoarAction");
 
+const {
+  getSoarMode,
+  assertSimulationMode
+} =
+  require("../config/soar");
+
+const {
+  isAdapterAction,
+  executeWithAdapter
+} =
+  require("./adapters/AdapterResolver");
+
 
 // ================================================================
 // SUPPORTED ACTIONS
@@ -45,8 +57,20 @@ const SUPPORTED_ACTIONS =
     BLOCK_IP:
       "BLOCK_IP",
 
+    UNBLOCK_IP:
+      "UNBLOCK_IP",
+
+    BLOCK_PORT:
+      "BLOCK_PORT",
+
+    ALLOW_IP:
+      "ALLOW_IP",
+
     ISOLATE_ASSET:
       "ISOLATE_ASSET",
+
+    UNISOLATE_ASSET:
+      "UNISOLATE_ASSET",
 
     RUN_ENDPOINT_SCAN:
       "RUN_ENDPOINT_SCAN",
@@ -173,29 +197,6 @@ async function executeSoarAction(
 
 
   // ==============================================================
-  // APPROVAL CHECK
-  // ==============================================================
-
-  if (
-    action.requires_approval === true &&
-    action.status !==
-      "APPROVED"
-  ) {
-
-    const error =
-      new Error(
-        `Action cannot be executed while status is ${action.status}.`
-      );
-
-    error.statusCode =
-      400;
-
-    throw error;
-
-  }
-
-
-  // ==============================================================
   // ALREADY SUCCESSFUL
   // ==============================================================
 
@@ -204,20 +205,15 @@ async function executeSoarAction(
       "SUCCESS"
   ) {
 
-    return {
+    const error =
+      new Error(
+        "This SOAR action has already completed successfully and cannot be executed again."
+      );
 
-      success:
-        true,
+    error.statusCode =
+      409;
 
-      already_completed:
-        true,
-
-      mode:
-        "SIMULATION",
-
-      action
-
-    };
+    throw error;
 
   }
 
@@ -238,6 +234,29 @@ async function executeSoarAction(
 
     error.statusCode =
       409;
+
+    throw error;
+
+  }
+
+
+  // ==============================================================
+  // APPROVAL CHECK
+  // ==============================================================
+
+  if (
+    action.requires_approval === true &&
+    action.status !==
+      "APPROVED"
+  ) {
+
+    const error =
+      new Error(
+        `Action cannot be executed while status is ${action.status}.`
+      );
+
+    error.statusCode =
+      400;
 
     throw error;
 
@@ -276,6 +295,32 @@ async function executeSoarAction(
   }
 
 
+  try {
+
+    assertSimulationMode();
+
+  } catch (modeError) {
+
+    await markFailed(
+
+      action,
+
+      modeError.message ||
+        String(modeError),
+
+      buildFailureResult(
+        action,
+        modeError
+      )
+
+    );
+
+
+    throw modeError;
+
+  }
+
+
   // ==============================================================
   // START EXECUTION
   // ==============================================================
@@ -285,6 +330,12 @@ async function executeSoarAction(
 
   action.error =
     null;
+
+  action.execution_result =
+    null;
+
+  action.simulation =
+    true;
 
   action.executed_at =
     new Date();
@@ -305,7 +356,7 @@ async function executeSoarAction(
     // ============================================================
 
     const result =
-      await simulateAction(
+      await executeAction(
         action
       );
 
@@ -319,6 +370,9 @@ async function executeSoarAction(
 
     action.execution_result =
       result;
+
+    action.simulation =
+      result?.simulation !== false;
 
     action.error =
       null;
@@ -341,7 +395,7 @@ async function executeSoarAction(
         true,
 
       mode:
-        "SIMULATION",
+        getSoarMode(),
 
       action,
 
@@ -363,7 +417,12 @@ async function executeSoarAction(
       action,
 
       error.message ||
-      String(error)
+      String(error),
+
+      buildFailureResult(
+        action,
+        error
+      )
 
     );
 
@@ -376,10 +435,42 @@ async function executeSoarAction(
 
 
 // ================================================================
-// SIMULATION ENGINE
+// EXECUTION DISPATCHER
 // ================================================================
 
-async function simulateAction(
+async function executeAction(
+  action
+) {
+
+  // Give the EXECUTING state a small observable window.
+  await delay(150);
+
+
+  if (
+    isAdapterAction(
+      action.action_type
+    )
+  ) {
+
+    return executeWithAdapter(
+      action
+    );
+
+  }
+
+
+  return simulateLegacyAction(
+    action
+  );
+
+}
+
+
+// ================================================================
+// LEGACY SIMULATION ENGINE
+// ================================================================
+
+async function simulateLegacyAction(
   action
 ) {
 
@@ -388,107 +479,13 @@ async function simulateAction(
     "unspecified target";
 
 
-  // Give the EXECUTING state a small observable window.
-  await delay(150);
-
-
   switch (
     action.action_type
   ) {
 
-
-    // ============================================================
-    // BLOCK IP
-    // ============================================================
-
-    case "BLOCK_IP":
-
-      return {
-
-        adapter:
-          "SIMULATED_FIREWALL",
-
-        operation:
-          "BLOCK_IP",
-
-        target,
-
-        message:
-          `Simulated firewall block executed for ${target}.`,
-
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // ISOLATE ASSET
-    // ============================================================
-
-    case "ISOLATE_ASSET":
-
-      return {
-
-        adapter:
-          "SIMULATED_EDR",
-
-        operation:
-          "ISOLATE_ASSET",
-
-        target,
-
-        message:
-          `Simulated endpoint isolation executed for ${target}.`,
-
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // ENDPOINT SCAN
-    // ============================================================
-
-    case "RUN_ENDPOINT_SCAN":
-
-      return {
-
-        adapter:
-          "SIMULATED_EDR",
-
-        operation:
-          "RUN_ENDPOINT_SCAN",
-
-        target,
-
-        message:
-          `Simulated endpoint scan started for ${target}.`,
-
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // RESET CREDENTIALS
-    // ============================================================
-
     case "RESET_CREDENTIALS":
 
-      return {
-
+      return buildLegacySimulationResult({
         adapter:
           "SIMULATED_IDENTITY",
 
@@ -499,24 +496,12 @@ async function simulateAction(
 
         message:
           `Simulated credential reset requested for ${target}.`,
+      });
 
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // ENFORCE MFA
-    // ============================================================
 
     case "ENFORCE_MFA":
 
-      return {
-
+      return buildLegacySimulationResult({
         adapter:
           "SIMULATED_IDENTITY",
 
@@ -527,24 +512,12 @@ async function simulateAction(
 
         message:
           `Simulated MFA enforcement requested for ${target}.`,
+      });
 
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // INVESTIGATE ASSET
-    // ============================================================
 
     case "INVESTIGATE_ASSET":
 
-      return {
-
+      return buildLegacySimulationResult({
         adapter:
           "SAOM_INVESTIGATION",
 
@@ -555,24 +528,12 @@ async function simulateAction(
 
         message:
           `Simulated investigation started for ${target}.`,
+      });
 
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // INVESTIGATE SOURCE
-    // ============================================================
 
     case "INVESTIGATE_SOURCE":
 
-      return {
-
+      return buildLegacySimulationResult({
         adapter:
           "SAOM_INVESTIGATION",
 
@@ -583,52 +544,12 @@ async function simulateAction(
 
         message:
           `Simulated source investigation started for ${target}.`,
+      });
 
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // COLLECT FORENSICS
-    // ============================================================
-
-    case "COLLECT_FORENSICS":
-
-      return {
-
-        adapter:
-          "SIMULATED_FORENSICS",
-
-        operation:
-          "COLLECT_FORENSICS",
-
-        target,
-
-        message:
-          `Simulated forensic collection requested for ${target}.`,
-
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // NOTIFY ANALYST
-    // ============================================================
 
     case "NOTIFY_ANALYST":
 
-      return {
-
+      return buildLegacySimulationResult({
         adapter:
           "SAOM_ANALYST_NOTIFICATION",
 
@@ -639,19 +560,8 @@ async function simulateAction(
 
         message:
           `Simulated analyst notification generated for ${target}.`,
+      });
 
-        simulation:
-          true,
-
-        executed_at:
-          new Date()
-
-      };
-
-
-    // ============================================================
-    // UNKNOWN ACTION
-    // ============================================================
 
     default:
 
@@ -664,17 +574,62 @@ async function simulateAction(
 }
 
 
+function buildLegacySimulationResult({
+  adapter,
+  operation,
+  target,
+  message,
+}) {
+
+  return {
+    success:
+      true,
+
+    mode:
+      getSoarMode(),
+
+    adapter,
+
+    operation,
+
+    target,
+
+    message,
+
+    simulation:
+      true,
+
+    executed_at:
+      new Date()
+  };
+
+}
+
+
 // ================================================================
 // MARK ACTION FAILED
 // ================================================================
 
 async function markFailed(
   action,
-  message
+  message,
+  executionResult = null
 ) {
 
   action.status =
     "FAILED";
+
+  action.simulation =
+    true;
+
+  action.execution_result =
+    executionResult ||
+    buildFailureResult(
+      action,
+      {
+        message
+      }
+    );
 
   action.error =
     message;
@@ -689,6 +644,76 @@ async function markFailed(
   console.error(
     `[SOAR] Action marked FAILED: ${action.action_id} - ${message}`
   );
+
+}
+
+
+function buildFailureResult(
+  action,
+  error
+) {
+
+  return {
+    success:
+      false,
+
+    mode:
+      error?.mode ||
+      getSoarMode(),
+
+    adapter:
+      error?.adapter ||
+      null,
+
+    operation:
+      error?.operation ||
+      action?.action_type ||
+      null,
+
+    target:
+      action?.target ||
+      null,
+
+    message:
+      "SOAR action execution failed.",
+
+    error:
+      sanitizeErrorMessage(
+        error
+      ),
+
+    simulation:
+      true,
+
+    executed_at:
+      action?.executed_at ||
+      null,
+
+    completed_at:
+      new Date()
+  };
+
+}
+
+
+function sanitizeErrorMessage(
+  error
+) {
+
+  const message =
+    error?.message ||
+    String(error || "Unknown execution error.");
+
+
+  return String(message)
+    .replace(
+      /mongodb(\+srv)?:\/\/[^@\s]+@/gi,
+      "mongodb$1://<redacted>@"
+    )
+    .replace(
+      /(api[_-]?key|token|password|secret)=([^&\s]+)/gi,
+      "$1=<redacted>"
+    );
 
 }
 

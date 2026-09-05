@@ -41,7 +41,15 @@ const SoarActionSchema = new mongoose.Schema(
 
         "BLOCK_IP",
 
+        "UNBLOCK_IP",
+
+        "BLOCK_PORT",
+
+        "ALLOW_IP",
+
         "ISOLATE_ASSET",
+
+        "UNISOLATE_ASSET",
 
         "RUN_ENDPOINT_SCAN",
 

@@ -43,6 +43,12 @@ const {
 } =
   require("../services/soarExecutor");
 
+const {
+  getSoarMode,
+  isSimulationMode
+} =
+  require("../config/soar");
+
 
 // ================================================================
 // HEALTH CHECK
@@ -61,7 +67,13 @@ router.get(
         "SOAR",
 
       mode:
-        "SIMULATION",
+        getSoarMode(),
+
+      simulation:
+        isSimulationMode(),
+
+      simulation_only:
+        true,
 
       message:
         "SAOM-AI SOAR engine is operational."
@@ -214,7 +226,7 @@ router.post(
           "SOAR playbook generated successfully.",
 
         mode:
-          "SIMULATION",
+          getSoarMode(),
 
         playbook,
 
@@ -680,7 +692,7 @@ router.post(
           "SOAR action executed successfully.",
 
         mode:
-          "SIMULATION",
+          getSoarMode(),
 
         result
 
@@ -695,17 +707,31 @@ router.post(
       );
 
 
+      const statusCode =
+        error.statusCode || 500;
+
+
       return res.status(
-        error.statusCode || 500
+        statusCode
       ).json({
 
         success:
           false,
 
         message:
-          error.statusCode
-            ? error.message
-            : "SOAR action execution failed."
+          "SOAR action execution failed.",
+
+        error:
+          sanitizePublicError(
+            error,
+            statusCode
+          ),
+
+        code:
+          error.code,
+
+        mode:
+          getSoarMode()
 
       });
 
@@ -828,6 +854,44 @@ function normalizeLimit(
     ),
     100
   );
+
+}
+
+
+// ================================================================
+// PUBLIC ERROR MESSAGE
+// ================================================================
+
+function sanitizePublicError(
+  error,
+  statusCode
+) {
+
+  if (
+    process.env.NODE_ENV ===
+      "production" &&
+    statusCode >= 500
+  ) {
+
+    return "Internal SOAR execution error.";
+
+  }
+
+
+  const message =
+    error?.message ||
+    String(error || "Unknown SOAR execution error.");
+
+
+  return String(message)
+    .replace(
+      /mongodb(\+srv)?:\/\/[^@\s]+@/gi,
+      "mongodb$1://<redacted>@"
+    )
+    .replace(
+      /(api[_-]?key|token|password|secret)=([^&\s]+)/gi,
+      "$1=<redacted>"
+    );
 
 }
 
