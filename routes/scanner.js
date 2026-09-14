@@ -1,7 +1,8 @@
 const express = require("express");
 
 const router = express.Router();
-
+// Stores the most recent scan while the backend process is running.
+let latestScanResult = null;
 
 // ================================================================
 // MODELS
@@ -759,10 +760,13 @@ router.post(
       );
 
 
-      const results =
-        await scanEnvironment(
-          true
-        );
+      const simulateThreats =
+  req.body?.simulateThreats ?? true;
+
+const results =
+  await scanEnvironment(
+    simulateThreats
+  );
 
 
       const findings =
@@ -1504,7 +1508,17 @@ router.post(
         Date.now() -
         startedAt;
 
-
+latestScanResult = {
+  ...results,
+  alerts_created: generatedAlerts.length,
+  attack_chain: {
+    detected: completeAttackChain.length >= 2,
+    total_steps: completeAttackChain.length,
+    steps: cleanChainForResponse(completeAttackChain),
+  },
+  alerts: generatedAlerts,
+  scanned_at: new Date().toISOString(),
+};
       return res.status(200).json({
 
         success:
@@ -1590,7 +1604,27 @@ router.post(
   }
 );
 
+// ================================================================
+// GET /latest
+// ================================================================
 
+router.get(
+  "/latest",
+  (req, res) => {
+    if (!latestScanResult) {
+      return res.status(200).json({
+        success: true,
+        data: null,
+        message: "No scan has been completed yet.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: latestScanResult,
+    });
+  }
+);
 // ================================================================
 // EXPORT
 // ================================================================
