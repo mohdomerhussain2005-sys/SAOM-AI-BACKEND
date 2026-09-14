@@ -2,10 +2,28 @@ const express = require("express");
 const router = express.Router();
 
 const Alert = require("../models/Alert");
+const RiskScore = require("../models/RiskScore");
 const { redisClient } = require("../config/redis");
 
-const CACHE_KEY = "saom:stats";
+/**
+ * Versioned cache key prevents old cached responses
+ * from hiding the newly added security score.
+ */
+const CACHE_KEY = "saom:stats:v2";
 const CACHE_TTL = 30; // seconds
+
+/**
+ * Clamp a number between 0 and 100.
+ */
+function clampScore(value) {
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+        return 0;
+    }
+
+    return Math.max(0, Math.min(100, Math.round(number)));
+}
 
 /**
  * GET DASHBOARD STATS
@@ -13,8 +31,9 @@ const CACHE_TTL = 30; // seconds
  */
 router.get("/", async (req, res) => {
     try {
-
-        // 1. Check Redis first
+        /**
+         * 1. Check Redis cache first
+         */
         const cachedStats = await redisClient.get(CACHE_KEY);
 
         if (cachedStats) {
@@ -23,40 +42,82 @@ router.get("/", async (req, res) => {
             return res.status(200).json({
                 success: true,
                 source: "redis",
-                ...JSON.parse(cachedStats)
+                ...JSON.parse(cachedStats),
             });
         }
 
-        // 2. Redis cache miss → query MongoDB
-        console.log("🗄️ Stats fetched from MongoDB");
+        /**
+         * 2. Fetch alert counts and latest risk score
+         * in parallel for better performance.
+         */
+        const [
+            totalAlerts,
+            criticalAlerts,
+            highAlerts,
+            mediumAlerts,
+            lowAlerts,
+            latestRiskScore,
+        ] = await Promise.all([
+            Alert.countDocuments(),
 
-        const totalAlerts = await Alert.countDocuments();
+            Alert.countDocuments({
+                severity: "Critical",
+            }),
 
-        const criticalAlerts = await Alert.countDocuments({
-            severity: "Critical"
-        });
+            Alert.countDocuments({
+                severity: "High",
+            }),
 
-        const highAlerts = await Alert.countDocuments({
-            severity: "High"
-        });
+            Alert.countDocuments({
+                severity: "Medium",
+            }),
 
-        const mediumAlerts = await Alert.countDocuments({
-            severity: "Medium"
-        });
+            Alert.countDocuments({
+                severity: "Low",
+            }),
 
-        const lowAlerts = await Alert.countDocuments({
-            severity: "Low"
-        });
+            RiskScore.findOne()
+                .sort({ updated_at: -1 })
+                .lean(),
+        ]);
+
+        /**
+         * 3. Read the latest risk score
+         *
+         * Your RiskScore model stores a "risk" score.
+         * Therefore:
+         *
+         * securityScore = 100 - riskScore
+         *
+         * Example:
+         * riskScore = 20
+         * securityScore = 80
+         */
+        const riskScore = clampScore(latestRiskScore?.score ?? 0);
+
+        const securityScore = clampScore(100 - riskScore);
 
         const stats = {
             totalAlerts,
             criticalAlerts,
             highAlerts,
             mediumAlerts,
-            lowAlerts
+            lowAlerts,
+
+            // Risk-score information
+            riskScore,
+            securityScore,
+            riskLevel: latestRiskScore?.level ?? "Low",
+
+            // Additional dashboard information
+            activeAlerts: latestRiskScore?.active_alerts ?? totalAlerts,
+            logsProcessed: latestRiskScore?.logs_processed ?? 0,
+            riskScoreUpdatedAt: latestRiskScore?.updated_at ?? null,
         };
 
-        // 3. Store result in Redis for 30 seconds
+        /**
+         * 4. Store the complete response in Redis
+         */
         await redisClient.setEx(
             CACHE_KEY,
             CACHE_TTL,
@@ -65,20 +126,20 @@ router.get("/", async (req, res) => {
 
         console.log("💾 Stats stored in Redis");
 
-        // 4. Send response
-        res.status(200).json({
+        /**
+         * 5. Return complete dashboard statistics
+         */
+        return res.status(200).json({
             success: true,
             source: "mongodb",
-            ...stats
+            ...stats,
         });
-
     } catch (error) {
-
         console.error("Stats Error:", error);
 
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
-            message: "Failed to fetch stats"
+            message: "Failed to fetch stats",
         });
     }
 });
